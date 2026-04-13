@@ -74,6 +74,7 @@ export default function ParametricCurves() {
   const [tParam, setTParam] = useState(0);
   const [error, setError] = useState("");
   const [animating, setAnimating] = useState(false);
+  const [uniformScale, setUniformScale] = useState(false);
   const animRef = useRef(null);
 
   const parseTBound = (s) => {
@@ -152,18 +153,37 @@ export default function ParametricCurves() {
   const botH = 200;
   const gap = 12;
 
+  // Compute XY plane ranges (possibly uniform)
+  const { xyXRange, xyYRange } = useMemo(() => {
+    if (!uniformScale) return { xyXRange: data.xRange, xyYRange: data.yRange };
+    // Use the same step for both axes
+    const step = Math.max(data.xRange.step, data.yRange.step);
+    // Determine how many steps each axis needs (use the larger count)
+    const xSteps = Math.ceil((data.xRange.max - data.xRange.min) / step);
+    const ySteps = Math.ceil((data.yRange.max - data.yRange.min) / step);
+    const maxSteps = Math.max(xSteps, ySteps);
+    // Center each axis and expand to maxSteps * step
+    const xMid = (data.xRange.max + data.xRange.min) / 2;
+    const yMid = (data.yRange.max + data.yRange.min) / 2;
+    const halfSpan = maxSteps * step / 2;
+    return {
+      xyXRange: { min: Math.round((xMid - halfSpan) / step) * step, max: Math.round((xMid + halfSpan) / step) * step, step },
+      xyYRange: { min: Math.round((yMid - halfSpan) / step) * step, max: Math.round((yMid + halfSpan) / step) * step, step },
+    };
+  }, [data, uniformScale]);
+
   const mapXY = (x, y) => ({
-    sx: PADDING + (x - data.xRange.min) / (data.xRange.max - data.xRange.min) * (xySize - 2 * PADDING),
-    sy: (xySize - PADDING) - (y - data.yRange.min) / (data.yRange.max - data.yRange.min) * (xySize - 2 * PADDING),
+    sx: PADDING + (x - xyXRange.min) / (xyXRange.max - xyXRange.min) * (xySize - 2 * PADDING),
+    sy: (xySize - PADDING) - (y - xyYRange.min) / (xyYRange.max - xyYRange.min) * (xySize - 2 * PADDING),
   });
 
   const mapYT = (t, y) => ({
     sx: PADDING + (t - data.tRange.min) / (data.tRange.max - data.tRange.min) * (sideW - 2 * PADDING),
-    sy: (xySize - PADDING) - (y - data.yRange.min) / (data.yRange.max - data.yRange.min) * (xySize - 2 * PADDING),
+    sy: (xySize - PADDING) - (y - xyYRange.min) / (xyYRange.max - xyYRange.min) * (xySize - 2 * PADDING),
   });
 
   const mapXT = (x, t) => ({
-    sx: PADDING + (x - data.xRange.min) / (data.xRange.max - data.xRange.min) * (xySize - 2 * PADDING),
+    sx: PADDING + (x - xyXRange.min) / (xyXRange.max - xyXRange.min) * (xySize - 2 * PADDING),
     sy: PADDING + (t - data.tRange.min) / (data.tRange.max - data.tRange.min) * (botH - 2 * PADDING),
   });
 
@@ -261,6 +281,11 @@ export default function ParametricCurves() {
           padding: "5px 16px", borderRadius: 6, border: "none",
           background: "#2a3544", color: "#fff", fontSize: 13, fontWeight: 500, cursor: "pointer",
         }}>Plot</button>
+        <label style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 12, fontWeight: 500, color: "#6b7886", cursor: "pointer" }}>
+          <input type="checkbox" checked={uniformScale} onChange={e => setUniformScale(e.target.checked)}
+            style={{ accentColor: "#2a3544" }} />
+          1:1 aspect
+        </label>
         {error && <div style={{ color: "#d44", fontSize: 12, width: "100%", textAlign: "center" }}>{error}</div>}
       </div>
 
@@ -274,7 +299,7 @@ export default function ParametricCurves() {
               const { sx } = mapYT(v, 0);
               return <line key={"tg"+v} x1={sx} y1={PADDING} x2={sx} y2={xySize-PADDING} {...gridSty} />;
             })}
-            {getTicks(data.yRange).map(v => {
+            {getTicks(xyYRange).map(v => {
               const { sy } = mapYT(0, v);
               return <line key={"yg"+v} x1={PADDING} y1={sy} x2={sideW-PADDING} y2={sy} {...gridSty} />;
             })}
@@ -286,7 +311,7 @@ export default function ParametricCurves() {
               const { sx } = mapYT(v, 0);
               return <text key={"tt"+v} x={sx} y={xySize-PADDING+14} {...tickLbl}>{formatTick(v)}</text>;
             })}
-            {getTicks(data.yRange).map(v => {
+            {getTicks(xyYRange).map(v => {
               const { sy } = mapYT(0, v);
               return <text key={"yt"+v} x={sideW-PADDING+4} y={sy+3} {...tickLbl} textAnchor="start" fontSize={8}>{formatTick(v)}</text>;
             })}
@@ -312,11 +337,11 @@ export default function ParametricCurves() {
           {/* XY plane */}
           <svg width={xySize} height={xySize} style={{ background: "#fff", borderRadius: 8, boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
             {/* Grid */}
-            {getTicks(data.xRange).map(v => {
+            {getTicks(xyXRange).map(v => {
               const { sx } = mapXY(v, 0);
               return <line key={"xg"+v} x1={sx} y1={PADDING} x2={sx} y2={xySize-PADDING} {...gridSty} />;
             })}
-            {getTicks(data.yRange).map(v => {
+            {getTicks(xyYRange).map(v => {
               const { sy } = mapXY(0, v);
               return <line key={"yg"+v} x1={PADDING} y1={sy} x2={xySize-PADDING} y2={sy} {...gridSty} />;
             })}
@@ -324,11 +349,11 @@ export default function ParametricCurves() {
             <line x1={PADDING} y1={xySize-PADDING} x2={xySize-PADDING} y2={xySize-PADDING} {...axisSty} />
             <line x1={PADDING} y1={xySize-PADDING} x2={PADDING} y2={PADDING} {...axisSty} />
             {/* Ticks */}
-            {getTicks(data.xRange).map(v => {
+            {getTicks(xyXRange).map(v => {
               const { sx } = mapXY(v, 0);
               return <text key={"xt"+v} x={sx} y={xySize-PADDING+14} {...tickLbl}>{formatTick(v)}</text>;
             })}
-            {getTicks(data.yRange).map(v => {
+            {getTicks(xyYRange).map(v => {
               const { sy } = mapXY(0, v);
               return <text key={"yl"+v} x={PADDING-6} y={sy+3} {...tickLbl} textAnchor="end" fontSize={8}>{formatTick(v)}</text>;
             })}
@@ -355,7 +380,7 @@ export default function ParametricCurves() {
           {/* Bottom: x(t) graph — t axis points DOWN */}
           <svg width={xySize} height={botH} style={{ background: "#fff", borderRadius: 8, boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
             {/* Grid */}
-            {getTicks(data.xRange).map(v => {
+            {getTicks(xyXRange).map(v => {
               const { sx } = mapXT(v, 0);
               return <line key={"xg2"+v} x1={sx} y1={PADDING} x2={sx} y2={botH-PADDING} {...gridSty} />;
             })}
@@ -367,7 +392,7 @@ export default function ParametricCurves() {
             <line x1={PADDING} y1={PADDING} x2={xySize-PADDING} y2={PADDING} {...axisSty} />
             <line x1={PADDING} y1={PADDING} x2={PADDING} y2={botH-PADDING} {...axisSty} />
             {/* Ticks */}
-            {getTicks(data.xRange).map(v => {
+            {getTicks(xyXRange).map(v => {
               const { sx } = mapXT(v, 0);
               return <text key={"xl2"+v} x={sx} y={PADDING-8} {...tickLbl}>{formatTick(v)}</text>;
             })}
